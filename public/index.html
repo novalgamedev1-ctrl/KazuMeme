@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StarNet — Social Space</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<style>
+/* ─── TOKENS ─────────────────────────── */
+:root { --ease: cubic-bezier(.16,1,.3,1); }
+[data-theme="dark"] {
+  --bg:#07090f; --bg2:#0c1018; --surface:#111827;
+  --card:#161e2e; --card2:#1a2540;
+  --border:rgba(148,191,255,.1); --border2:rgba(148,191,255,.22);
+  --txt:#e2eaf5; --txt2:#8fa3bf; --txt3:#3d5068;
+  --accent:#5b9cf6; --accent2:#a78bfa;
+  --green:#34d399; --red:#f87171; --orange:#fb923c;
+}
+[data-theme="light"] {
+  --bg:#f0f4fb; --bg2:#e4ebf7; --surface:#fff;
+  --card:#fff; --card2:#f8faff;
+  --border:rgba(80,120,200,.12); --border2:rgba(80,120,200,.28);
+  --txt:#0f172a; --txt2:#475569; --txt3:#94a3b8;
+  --accent:#2563eb; --accent2:#7c3aed;
+  --green:#059669; --red:#dc2626; --orange:#ea580c;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--txt);line-height:1.6;overflow-x:hidden;transition:background .3s,color .3s;}
+
+/* STARS */
+#starfield{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden;}
+.star{position:absolute;border-radius:50%;background:rgba(255,255,255,.6);animation:twinkle var(--d,3s) var(--dl,0s) ease-in-out infinite alternate;}
+[data-theme="light"] .star{background:rgba(80,120,210,.12);}
+@keyframes twinkle{from{opacity:.1;}to{opacity:.9;}}
+.nebula{position:fixed;border-radius:50%;filter:blur(90px);pointer-events:none;z-index:0;opacity:.12;transition:opacity .3s;}
+[data-theme="light"] .nebula{opacity:.04;}
+.nb1{width:500px;height:500px;background:#3b82f6;top:-150px;right:-100px;}
+.nb2{width:400px;height:400px;background:#7c3aed;bottom:-100px;left:-80px;}
+
+/* LAYOUT */
+#app{position:relative;z-index:1;min-height:100vh;}
+.page{display:none;}
+.page.active{display:block;}
+
+/* ─── AUTH PAGE ──────────────────────── */
+#authPage{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;}
+.auth-box{
+  background:var(--card);border:1px solid var(--border2);
+  border-radius:20px;padding:40px;width:100%;max-width:420px;
+}
+.auth-logo{text-align:center;margin-bottom:28px;}
+.auth-logo h1{font-family:'Syne',sans-serif;font-size:1.8rem;font-weight:800;color:var(--txt);}
+.auth-logo h1 em{color:var(--accent);font-style:normal;}
+.auth-logo p{font-size:13px;color:var(--txt2);margin-top:4px;}
+.auth-tabs{display:flex;gap:4px;background:var(--bg2);border-radius:10px;padding:4px;margin-bottom:24px;}
+.auth-tab{flex:1;text-align:center;padding:8px;border-radius:8px;font-size:14px;font-weight:500;cursor:pointer;color:var(--txt2);transition:.2s;}
+.auth-tab.active{background:var(--card);color:var(--txt);box-shadow:0 1px 4px rgba(0,0,0,.15);}
+.form-group{margin-bottom:16px;}
+.form-group label{display:block;font-size:12px;font-weight:600;color:var(--txt2);margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px;}
+.form-group input{
+  width:100%;padding:11px 14px;
+  background:var(--bg2);border:1px solid var(--border);
+  border-radius:10px;color:var(--txt);font-size:14px;
+  font-family:'DM Sans',sans-serif;
+  transition:border-color .2s;
+}
+.form-group input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(91,156,246,.12);}
+.form-group input::placeholder{color:var(--txt3);}
+.btn-full{width:100%;padding:12px;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;transition:all .2s;font-family:'DM Sans',sans-serif;}
+.btn-accent{background:var(--accent);color:#fff;}
+.btn-accent:hover{opacity:.88;transform:translateY(-1px);}
+.btn-google{
+  background:var(--surface);border:1px solid var(--border2);color:var(--txt);
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  margin-top:12px;
+}
+.btn-google:hover{border-color:var(--accent);background:var(--card2);}
+.btn-google img{width:18px;height:18px;}
+.auth-divider{text-align:center;color:var(--txt3);font-size:12px;margin:16px 0;position:relative;}
+.auth-divider::before,.auth-divider::after{content:'';position:absolute;top:50%;width:42%;height:1px;background:var(--border);}
+.auth-divider::before{left:0;}.auth-divider::after{right:0;}
+.auth-msg{font-size:13px;text-align:center;margin-top:12px;min-height:18px;}
+.auth-msg.err{color:var(--red);}
+.auth-msg.ok{color:var(--green);}
+
+/* ─── MAIN APP ───────────────────────── */
+#mainPage{display:none;}
+#mainPage.active{display:flex;min-height:100vh;}
+
+/* SIDEBAR */
+.sidebar{
+  width:240px;flex-shrink:0;
+  background:var(--bg2);border-right:1px solid var(--border);
+  position:fixed;top:0;left:0;bottom:0;
+  display:flex;flex-direction:column;
+  padding:20px 0;z-index:50;
+  transition:transform .3s;
+}
+.sidebar-logo{
+  padding:0 20px 20px;border-bottom:1px solid var(--border);margin-bottom:16px;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.sidebar-logo h2{font-family:'Syne',sans-serif;font-size:1.2rem;font-weight:800;color:var(--txt);}
+.sidebar-logo h2 em{color:var(--accent);font-style:normal;}
+.nav-item{
+  display:flex;align-items:center;gap:12px;
+  padding:11px 20px;margin:2px 12px;
+  border-radius:10px;cursor:pointer;
+  color:var(--txt2);font-size:14px;font-weight:500;
+  transition:all .2s;text-decoration:none;
+}
+.nav-item:hover{background:var(--border);color:var(--txt);}
+.nav-item.active{background:rgba(91,156,246,.12);color:var(--accent);}
+.nav-icon{font-size:18px;width:22px;text-align:center;}
+.nav-badge{
+  margin-left:auto;background:var(--red);color:#fff;
+  font-size:10px;font-weight:700;
+  padding:2px 7px;border-radius:100px;
+  display:none;
+}
+.nav-badge.show{display:block;}
+.sidebar-bottom{margin-top:auto;padding:16px 20px;border-top:1px solid var(--border);}
+.user-mini{display:flex;align-items:center;gap:10px;cursor:pointer;padding:8px;border-radius:10px;transition:.2s;}
+.user-mini:hover{background:var(--border);}
+.avatar{
+  width:36px;height:36px;border-radius:50%;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  display:flex;align-items:center;justify-content:center;
+  font-size:13px;font-weight:700;color:#fff;
+  flex-shrink:0;overflow:hidden;
+}
+.avatar img{width:100%;height:100%;object-fit:cover;}
+.avatar.lg{width:72px;height:72px;font-size:24px;}
+.avatar.xl{width:96px;height:96px;font-size:32px;border:3px solid var(--accent);}
+.user-mini-info{flex:1;min-width:0;}
+.user-mini-name{font-size:13px;font-weight:600;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.user-mini-handle{font-size:11px;color:var(--txt3);font-family:'DM Mono',monospace;}
+
+/* MAIN CONTENT */
+.main-content{
+  margin-left:240px;flex:1;
+  max-width:680px;
+  padding:24px;
+  min-height:100vh;
+  border-right:1px solid var(--border);
+}
+.right-panel{
+  width:300px;flex-shrink:0;
+  padding:24px 20px;
+  position:sticky;top:0;height:100vh;overflow-y:auto;
+}
+
+/* ─── POSTS ──────────────────────────── */
+.compose-box{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:16px;padding:20px;margin-bottom:20px;
+}
+.compose-inner{display:flex;gap:12px;}
+.compose-input{
+  flex:1;background:var(--bg2);border:1px solid var(--border);
+  border-radius:12px;padding:12px 14px;
+  color:var(--txt);font-size:14px;resize:none;
+  font-family:'DM Sans',sans-serif;
+  transition:border-color .2s;min-height:80px;
+}
+.compose-input:focus{outline:none;border-color:var(--accent);}
+.compose-input::placeholder{color:var(--txt3);}
+.compose-footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px;}
+.char-count{font-size:12px;color:var(--txt3);font-family:'DM Mono',monospace;}
+.char-count.warn{color:var(--orange);}
+.char-count.over{color:var(--red);}
+.btn-sm-accent{
+  padding:8px 20px;background:var(--accent);color:#fff;
+  border:none;border-radius:100px;font-size:13px;font-weight:600;
+  cursor:pointer;font-family:'DM Sans',sans-serif;
+  transition:all .2s;
+}
+.btn-sm-accent:hover{opacity:.88;}
+
+/* POST CARD */
+.post-card{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:16px;padding:20px;margin-bottom:16px;
+  transition:border-color .2s;
+}
+.post-card:hover{border-color:var(--border2);}
+.post-header{display:flex;align-items:center;gap:10px;margin-bottom:12px;}
+.post-author{flex:1;}
+.post-author .name{font-size:14px;font-weight:600;color:var(--txt);cursor:pointer;}
+.post-author .name:hover{color:var(--accent);}
+.post-author .handle{font-size:12px;color:var(--txt3);font-family:'DM Mono',monospace;}
+.post-time{font-size:12px;color:var(--txt3);}
+.post-content{font-size:15px;color:var(--txt);line-height:1.7;margin-bottom:14px;white-space:pre-wrap;word-break:break-word;}
+.post-actions{display:flex;gap:4px;}
+.action-btn{
+  display:flex;align-items:center;gap:6px;
+  padding:6px 12px;border-radius:8px;
+  color:var(--txt3);font-size:13px;font-weight:500;
+  cursor:pointer;border:none;background:transparent;
+  transition:all .2s;font-family:'DM Sans',sans-serif;
+}
+.action-btn:hover{background:var(--border);color:var(--txt2);}
+.action-btn.liked{color:var(--red);}
+.action-btn.liked:hover{background:rgba(248,113,113,.1);}
+.delete-btn{margin-left:auto;color:var(--txt3);}
+.delete-btn:hover{color:var(--red);background:rgba(248,113,113,.1);}
+
+/* COMMENTS */
+.comments-section{border-top:1px solid var(--border);padding-top:14px;margin-top:4px;}
+.comment{display:flex;gap:10px;margin-bottom:12px;}
+.comment-body{flex:1;background:var(--bg2);border-radius:10px;padding:10px 12px;}
+.comment-author{font-size:12px;font-weight:600;color:var(--txt);margin-bottom:3px;}
+.comment-text{font-size:13px;color:var(--txt2);}
+.comment-form{display:flex;gap:8px;margin-top:10px;}
+.comment-input{
+  flex:1;background:var(--bg2);border:1px solid var(--border);
+  border-radius:8px;padding:8px 12px;color:var(--txt);
+  font-size:13px;font-family:'DM Sans',sans-serif;
+}
+.comment-input:focus{outline:none;border-color:var(--accent);}
+
+/* ─── DM PAGE ────────────────────────── */
+.dm-layout{display:flex;gap:0;height:calc(100vh - 48px);}
+.dm-list{
+  width:280px;flex-shrink:0;
+  border-right:1px solid var(--border);
+  overflow-y:auto;
+}
+.dm-list-header{
+  padding:16px 20px;border-bottom:1px solid var(--border);
+  font-family:'Syne',sans-serif;font-size:1rem;font-weight:700;color:var(--txt);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.dm-item{
+  display:flex;align-items:center;gap:12px;
+  padding:14px 16px;cursor:pointer;
+  border-bottom:1px solid var(--border);
+  transition:.2s;
+}
+.dm-item:hover{background:var(--border);}
+.dm-item.active{background:rgba(91,156,246,.1);}
+.dm-item-info{flex:1;min-width:0;}
+.dm-item-name{font-size:13px;font-weight:600;color:var(--txt);margin-bottom:2px;}
+.dm-item-last{font-size:12px;color:var(--txt3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.dm-unread{
+  background:var(--accent);color:#fff;
+  font-size:10px;font-weight:700;
+  padding:2px 7px;border-radius:100px;
+  flex-shrink:0;
+}
+
+/* CHAT AREA */
+.chat-area{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+.chat-header{
+  padding:14px 20px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:12px;
+}
+.chat-header .chat-name{font-weight:600;color:var(--txt);}
+.chat-header .chat-handle{font-size:12px;color:var(--txt3);font-family:'DM Mono',monospace;}
+.btn-dm-new{
+  margin-left:auto;
+  padding:7px 16px;background:var(--accent);color:#fff;
+  border:none;border-radius:8px;font-size:12px;font-weight:600;
+  cursor:pointer;font-family:'DM Sans',sans-serif;
+}
+.messages-area{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:8px;}
+.msg{display:flex;gap:10px;max-width:80%;}
+.msg.mine{align-self:flex-end;flex-direction:row-reverse;}
+.msg-bubble{
+  padding:10px 14px;border-radius:14px;
+  font-size:14px;line-height:1.5;
+  background:var(--card);border:1px solid var(--border);
+  color:var(--txt);max-width:100%;word-break:break-word;
+}
+.msg.mine .msg-bubble{background:var(--accent);color:#fff;border-color:transparent;}
+.msg-time{font-size:10px;color:var(--txt3);align-self:flex-end;font-family:'DM Mono',monospace;}
+.typing-indicator{font-size:12px;color:var(--txt3);padding:0 20px 8px;font-style:italic;}
+.chat-input-area{
+  padding:16px 20px;border-top:1px solid var(--border);
+  display:flex;gap:10px;align-items:flex-end;
+}
+.chat-input{
+  flex:1;background:var(--bg2);border:1px solid var(--border);
+  border-radius:12px;padding:10px 14px;
+  color:var(--txt);font-size:14px;resize:none;max-height:120px;
+  font-family:'DM Sans',sans-serif;
+}
+.chat-input:focus{outline:none;border-color:var(--accent);}
+.send-btn{
+  width:40px;height:40px;background:var(--accent);
+  border:none;border-radius:10px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  color:#fff;font-size:16px;transition:.2s;flex-shrink:0;
+}
+.send-btn:hover{opacity:.88;}
+.chat-empty{
+  flex:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  color:var(--txt3);gap:12px;
+}
+.chat-empty .empty-icon{font-size:48px;}
+
+/* ─── PROFILE PAGE ───────────────────── */
+.profile-cover{
+  height:160px;
+  background:linear-gradient(135deg,rgba(91,156,246,.2),rgba(167,139,250,.2));
+  border-radius:16px 16px 0 0;margin-bottom:-48px;
+  border:1px solid var(--border);border-bottom:none;
+}
+.profile-header{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:0 0 16px 16px;
+  padding:56px 24px 24px;margin-bottom:20px;
+}
+.profile-avatar-wrap{margin-top:-80px;margin-bottom:12px;}
+.profile-name{font-family:'Syne',sans-serif;font-size:1.4rem;font-weight:800;color:var(--txt);}
+.profile-handle{font-size:13px;color:var(--txt3);font-family:'DM Mono',monospace;margin-bottom:8px;}
+.profile-bio{font-size:14px;color:var(--txt2);margin-bottom:16px;}
+.profile-stats{display:flex;gap:24px;margin-bottom:16px;}
+.pstat{text-align:center;}
+.pstat-num{font-family:'Syne',sans-serif;font-size:1.3rem;font-weight:700;color:var(--txt);}
+.pstat-label{font-size:11px;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px;}
+.btn-follow{
+  padding:9px 28px;border-radius:100px;
+  font-size:13px;font-weight:600;cursor:pointer;
+  transition:all .2s;font-family:'DM Sans',sans-serif;
+}
+.btn-follow.following{background:transparent;border:1px solid var(--border2);color:var(--txt);}
+.btn-follow.following:hover{border-color:var(--red);color:var(--red);}
+.btn-follow.not-following{background:var(--accent);color:#fff;border:none;}
+.btn-follow.not-following:hover{opacity:.88;}
+.btn-edit-profile{
+  padding:9px 20px;border-radius:100px;
+  background:transparent;border:1px solid var(--border2);
+  color:var(--txt);font-size:13px;font-weight:600;cursor:pointer;
+  font-family:'DM Sans',sans-serif;transition:.2s;
+  margin-left:8px;
+}
+.btn-edit-profile:hover{border-color:var(--accent);color:var(--accent);}
+
+/* ─── SEARCH / EXPLORE ───────────────── */
+.search-box{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:12px;padding:12px 16px;
+  display:flex;align-items:center;gap:10px;
+  margin-bottom:20px;
+}
+.search-box input{
+  flex:1;background:transparent;border:none;
+  color:var(--txt);font-size:14px;font-family:'DM Sans',sans-serif;
+}
+.search-box input:focus{outline:none;}
+.search-box input::placeholder{color:var(--txt3);}
+.search-icon{color:var(--txt3);}
+
+/* PAGE HEADER */
+.page-header{
+  display:flex;align-items:center;gap:12px;
+  padding-bottom:16px;border-bottom:1px solid var(--border);
+  margin-bottom:20px;
+}
+.page-title{font-family:'Syne',sans-serif;font-size:1.3rem;font-weight:800;color:var(--txt);}
+
+/* RIGHT PANEL */
+.panel-card{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:14px;padding:18px;margin-bottom:16px;
+}
+.panel-title{
+  font-family:'Syne',sans-serif;font-size:.9rem;font-weight:700;
+  color:var(--txt);margin-bottom:14px;
+}
+.suggested-user{
+  display:flex;align-items:center;gap:10px;
+  margin-bottom:12px;cursor:pointer;
+}
+.suggested-user .info{flex:1;}
+.suggested-user .info .name{font-size:13px;font-weight:600;color:var(--txt);}
+.suggested-user .info .handle{font-size:11px;color:var(--txt3);font-family:'DM Mono',monospace;}
+.btn-follow-sm{
+  padding:5px 14px;border-radius:100px;
+  font-size:12px;font-weight:600;cursor:pointer;
+  background:var(--accent);color:#fff;border:none;
+  font-family:'DM Sans',sans-serif;transition:.2s;
+}
+.btn-follow-sm:hover{opacity:.85;}
+
+/* THEME TOGGLE */
+#themeBtn{
+  width:36px;height:36px;
+  background:var(--surface);border:1px solid var(--border2);
+  border-radius:8px;color:var(--txt2);
+  font-size:16px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  transition:.2s;
+}
+#themeBtn:hover{border-color:var(--accent);}
+
+/* MODAL */
+.modal-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.6);
+  backdrop-filter:blur(4px);z-index:200;
+  display:none;align-items:center;justify-content:center;
+}
+.modal-overlay.open{display:flex;}
+.modal{
+  background:var(--card);border:1px solid var(--border2);
+  border-radius:20px;padding:32px;width:100%;max-width:440px;
+  position:relative;z-index:201;
+}
+.modal h3{font-family:'Syne',sans-serif;font-size:1.2rem;font-weight:700;color:var(--txt);margin-bottom:20px;}
+.modal-close{
+  position:absolute;top:16px;right:16px;
+  background:transparent;border:none;
+  color:var(--txt3);font-size:20px;cursor:pointer;
+  width:30px;height:30px;border-radius:6px;transition:.2s;
+}
+.modal-close:hover{background:var(--border);color:var(--txt);}
+
+/* TOAST */
+.toast{
+  position:fixed;bottom:24px;right:24px;
+  background:var(--card);border:1px solid var(--border2);
+  border-radius:12px;padding:14px 18px;
+  font-size:13px;color:var(--txt);
+  z-index:999;transform:translateY(80px);opacity:0;
+  transition:all .3s;max-width:280px;
+}
+.toast.show{transform:translateY(0);opacity:1;}
+
+/* LOADER */
+.loader{text-align:center;padding:40px;color:var(--txt3);font-size:14px;}
+.empty{text-align:center;padding:60px 20px;color:var(--txt3);}
+.empty .ei{font-size:40px;margin-bottom:12px;}
+
+/* MOBILE */
+.mobile-nav{display:none;}
+@media(max-width:768px){
+  .sidebar{transform:translateX(-100%);}
+  .sidebar.open{transform:translateX(0);}
+  .main-content{margin-left:0;padding:16px;}
+  .right-panel{display:none;}
+  .mobile-nav{
+    display:flex;position:fixed;bottom:0;left:0;right:0;
+    background:var(--bg2);border-top:1px solid var(--border);
+    z-index:50;
+  }
+  .mobile-nav-item{
+    flex:1;display:flex;flex-direction:column;align-items:center;
+    padding:10px 0;font-size:10px;color:var(--txt3);cursor:pointer;gap:3px;
+  }
+  .mobile-nav-item.active{color:var(--accent);}
+  .mobile-nav-item span{font-size:20px;}
+  #mainPage.active .main-content{padding-bottom:70px;}
+  .dm-list{width:100%;}
+  .chat-area{display:none;}
+  .chat-area.open{display:flex;}
+}
+</style>
+</head>
+<body>
+<div id="starfield"></div>
+<div class="nebula nb1"></div>
+<div class="nebula nb2"></div>
+<div id="toast" class="toast"></div>
+
+<!-- ─── AUTH PAGE ─────────────────────── -->
+<div id="authPage" class="page active">
+  <div id="starfield2"></div>
+  <div class="auth-box">
+    <div class="auth-logo">
+      <h1>⭐ Star<em>Net</em></h1>
+      <p>Social Media dari Luar Angkasa</p>
+    </div>
+    <div class="auth-tabs">
+      <div class="auth-tab active" onclick="switchAuthTab('login')">Masuk</div>
+      <div class="auth-tab" onclick="switchAuthTab('register')">Daftar</div>
+    </div>
+
+    <!-- LOGIN -->
+    <div id="loginForm">
+      <div class="form-group">
+        <label>Username atau Email</label>
+        <input type="text" id="loginUser" placeholder="username atau email">
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="loginPass" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()">
+      </div>
+      <button class="btn-full btn-accent" onclick="doLogin()">Masuk →</button>
+      <div class="auth-divider">atau</div>
+      <button class="btn-full btn-google" onclick="window.location='/auth/google'">
+        <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"> Masuk dengan Google
+      </button>
+    </div>
+
+    <!-- REGISTER -->
+    <div id="registerForm" style="display:none;">
+      <div class="form-group">
+        <label>Display Name</label>
+        <input type="text" id="regName" placeholder="Nama tampil kamu">
+      </div>
+      <div class="form-group">
+        <label>Username</label>
+        <input type="text" id="regUser" placeholder="hanya huruf, angka, _">
+      </div>
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="regEmail" placeholder="email@kamu.com">
+      </div>
+      <div class="form-group">
+        <label>Password <span style="color:var(--txt3);font-weight:400;text-transform:none;">(min 6 karakter, di-hash SHA256)</span></label>
+        <input type="password" id="regPass" placeholder="••••••••" onkeydown="if(event.key==='Enter')doRegister()">
+      </div>
+      <button class="btn-full btn-accent" onclick="doRegister()">Buat Akun →</button>
+      <div class="auth-divider">atau</div>
+      <button class="btn-full btn-google" onclick="window.location='/auth/google'">
+        <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"> Daftar dengan Google
+      </button>
+    </div>
+
+    <div id="authMsg" class="auth-msg"></div>
+  </div>
+</div>
+
+<!-- ─── MAIN APP ──────────────────────── -->
+<div id="mainPage" class="page">
+  <!-- SIDEBAR -->
+  <div class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <h2>⭐ Star<em>Net</em></h2>
+      <button id="themeBtn" onclick="toggleTheme()">🌙</button>
+    </div>
+    <nav>
+      <a class="nav-item active" data-page="feed" onclick="gotoPage('feed')">
+        <span class="nav-icon">🏠</span> Feed
+      </a>
+      <a class="nav-item" data-page="explore" onclick="gotoPage('explore')">
+        <span class="nav-icon">🔭</span> Explore
+      </a>
+      <a class="nav-item" data-page="messages" onclick="gotoPage('messages')">
+        <span class="nav-icon">💬</span> Messages
+        <span class="nav-badge" id="msgBadge">0</span>
+      </a>
+      <a class="nav-item" data-page="profile" onclick="gotoPage('profile',{username:currentUser?.username})">
+        <span class="nav-icon">👤</span> Profile
+      </a>
+      <a class="nav-item" style="color:var(--red);" onclick="doLogout()">
+        <span class="nav-icon">🚀</span> Logout
+      </a>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="user-mini" onclick="gotoPage('profile',{username:currentUser?.username})">
+        <div class="avatar" id="sidebarAvatar">?</div>
+        <div class="user-mini-info">
+          <div class="user-mini-name" id="sidebarName">—</div>
+          <div class="user-mini-handle" id="sidebarHandle">@—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN CONTENT AREA -->
+  <div class="main-content" id="mainContent">
+    <!-- FEED -->
+    <div id="feedPage" class="page-view">
+      <div class="page-header">
+        <div class="page-title">🏠 Feed</div>
+      </div>
+      <div class="compose-box">
+        <div class="compose-inner">
+          <div class="avatar" id="composeAvatar">?</div>
+          <textarea class="compose-input" id="postInput" placeholder="Ada yang ingin kamu bagikan ke galaksi?" maxlength="500" oninput="updateCharCount()"></textarea>
+        </div>
+        <div class="compose-footer">
+          <span class="char-count" id="charCount">0 / 500</span>
+          <button class="btn-sm-accent" onclick="submitPost()">Kirim 🚀</button>
+        </div>
+      </div>
+      <div id="feedList"><div class="loader">Loading feed...</div></div>
+    </div>
+
+    <!-- EXPLORE -->
+    <div id="explorePage" class="page-view" style="display:none;">
+      <div class="page-header">
+        <div class="page-title">🔭 Explore</div>
+      </div>
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="searchInput" placeholder="Cari user atau post..." oninput="handleSearch()">
+      </div>
+      <div id="searchResults" style="display:none;"></div>
+      <div id="exploreList"><div class="loader">Loading...</div></div>
+    </div>
+
+    <!-- MESSAGES -->
+    <div id="messagesPage" class="page-view" style="display:none;">
+      <div class="dm-layout">
+        <div class="dm-list">
+          <div class="dm-list-header">
+            💬 Messages
+            <button class="btn-dm-new" onclick="openNewDmModal()">+ New</button>
+          </div>
+          <div id="dmList"><div class="loader">Loading...</div></div>
+        </div>
+        <div class="chat-area" id="chatArea">
+          <div class="chat-empty">
+            <div class="empty-icon">🛸</div>
+            <p>Pilih percakapan atau mulai yang baru</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PROFILE -->
+    <div id="profilePage" class="page-view" style="display:none;">
+      <div id="profileContent"><div class="loader">Loading...</div></div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+    <div class="panel-card">
+      <div class="panel-title">👥 Suggested</div>
+      <div id="suggestedUsers"><div style="font-size:13px;color:var(--txt3);">Loading...</div></div>
+    </div>
+    <div class="panel-card">
+      <div class="panel-title">🛒 myCode Store</div>
+      <p style="font-size:13px;color:var(--txt2);margin-bottom:12px;">Butuh jasa development? Cek store kami!</p>
+      <a href="index.html" target="_blank" class="btn-sm-accent" style="display:inline-block;text-decoration:none;padding:9px 20px;border-radius:100px;font-size:13px;">Buka Store →</a>
+    </div>
+  </div>
+
+  <!-- MOBILE NAV -->
+  <div class="mobile-nav">
+    <div class="mobile-nav-item active" onclick="gotoPage('feed')"><span>🏠</span>Feed</div>
+    <div class="mobile-nav-item" onclick="gotoPage('explore')"><span>🔭</span>Explore</div>
+    <div class="mobile-nav-item" onclick="gotoPage('messages')"><span>💬</span>DM</div>
+    <div class="mobile-nav-item" onclick="gotoPage('profile',{username:currentUser?.username})"><span>👤</span>Profile</div>
+  </div>
+</div>
+
+<!-- ─── MODALS ─────────────────────────── -->
+<!-- Edit Profile -->
+<div class="modal-overlay" id="editProfileModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('editProfileModal')">✕</button>
+    <h3>Edit Profile</h3>
+    <div class="form-group"><label>Display Name</label><input type="text" id="editName"></div>
+    <div class="form-group"><label>Bio</label><input type="text" id="editBio" placeholder="Ceritakan tentang dirimu..."></div>
+    <div class="form-group"><label>Avatar URL</label><input type="text" id="editAvatar" placeholder="https://..."></div>
+    <button class="btn-full btn-accent" onclick="saveProfile()">Simpan</button>
+  </div>
+</div>
+
+<!-- New DM -->
+<div class="modal-overlay" id="newDmModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('newDmModal')">✕</button>
+    <h3>Pesan Baru</h3>
+    <div class="search-box" style="margin-bottom:16px;">
+      <span>🔍</span>
+      <input type="text" id="dmSearchInput" placeholder="Cari username..." oninput="searchUsersForDm()">
+    </div>
+    <div id="dmSearchResults"></div>
+  </div>
+</div>
+
+<script>
+// ─── STATE ──────────────────────────────────
+let currentUser = null;
+let socket = null;
+let activeChatUserId = null;
+let activeChatUser = null;
+let typingTimer = null;
+let unreadCount = 0;
+
+// ─── INIT ────────────────────────────────────
+document.addEventListener('DOMContentLoaded', async () => {
+  generateStars();
+  checkSession();
+});
+
+function generateStars() {
+  const c = document.getElementById('starfield');
+  if (!c) return;
+  for (let i = 0; i < 100; i++) {
+    const s = document.createElement('div');
+    s.className = 'star';
+    const sz = Math.random() * 2.5 + .5;
+    s.style.cssText = `width:${sz}px;height:${sz}px;left:${Math.random()*100}%;top:${Math.random()*100}%;--d:${2+Math.random()*5}s;--dl:${Math.random()*4}s;`;
+    c.appendChild(s);
+  }
+}
+
+async function checkSession() {
+  const res = await fetch('/auth/me');
+  const data = await res.json();
+  if (data.user) {
+    currentUser = data.user;
+    enterApp();
+  }
+}
+
+function enterApp() {
+  showPage('mainPage');
+  updateSidebar();
+  initSocket();
+  gotoPage('feed');
+  loadSuggested();
+}
+
+function updateSidebar() {
+  if (!currentUser) return;
+  document.getElementById('sidebarName').textContent = currentUser.display_name || currentUser.username;
+  document.getElementById('sidebarHandle').textContent = '@' + currentUser.username;
+  setAvatar(document.getElementById('sidebarAvatar'), currentUser);
+  setAvatar(document.getElementById('composeAvatar'), currentUser);
+}
+
+// ─── SOCKET ─────────────────────────────────
+function initSocket() {
+  socket = io();
+  socket.on('new_message', (msg) => {
+    if (activeChatUserId === msg.sender_id) {
+      appendMessage(msg, false);
+    } else {
+      unreadCount++;
+      updateMsgBadge();
+      showToast(`💬 ${msg.display_name || msg.username}: ${msg.content.slice(0,40)}`);
+      loadConversations();
+    }
+  });
+  socket.on('message_sent', (msg) => {
+    appendMessage(msg, true);
+    loadConversations();
+  });
+  socket.on('user_typing', (data) => {
+    const el = document.getElementById('typingIndicator');
+    if (el && data.userId === activeChatUserId) {
+      el.textContent = data.typing ? `${data.display_name || data.username} sedang mengetik...` : '';
+    }
+  });
+}
+
+// ─── AUTH ────────────────────────────────────
+function switchAuthTab(tab) {
+  document.querySelectorAll('.auth-tab').forEach((t,i) => t.classList.toggle('active', (tab==='login'?i===0:i===1)));
+  document.getElementById('loginForm').style.display = tab==='login' ? 'block' : 'none';
+  document.getElementById('registerForm').style.display = tab==='register' ? 'block' : 'none';
+  document.getElementById('authMsg').textContent = '';
+}
+
+async function doLogin() {
+  const username = document.getElementById('loginUser').value.trim();
+  const password = document.getElementById('loginPass').value;
+  if (!username || !password) return setAuthMsg('Isi semua field!', 'err');
+  const res = await fetch('/auth/login', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({username, password})
+  });
+  const data = await res.json();
+  if (data.success) { currentUser = data.user; enterApp(); }
+  else setAuthMsg(data.message, 'err');
+}
+
+async function doRegister() {
+  const display_name = document.getElementById('regName').value.trim();
+  const username = document.getElementById('regUser').value.trim();
+  const email = document.getElementById('regEmail').value.trim();
+  const password = document.getElementById('regPass').value;
+  const res = await fetch('/auth/register', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({display_name, username, email, password})
+  });
+  const data = await res.json();
+  if (data.success) { currentUser = data.user; enterApp(); }
+  else setAuthMsg(data.message, 'err');
+}
+
+async function doLogout() {
+  await fetch('/auth/logout', {method:'POST'});
+  currentUser = null;
+  if (socket) socket.disconnect();
+  showPage('authPage');
+}
+
+function setAuthMsg(msg, type) {
+  const el = document.getElementById('authMsg');
+  el.textContent = msg;
+  el.className = 'auth-msg ' + type;
+}
+
+// ─── PAGES ───────────────────────────────────
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function gotoPage(name, params={}) {
+  document.querySelectorAll('.page-view').forEach(p => p.style.display = 'none');
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.querySelectorAll('.mobile-nav-item').forEach(n => n.classList.remove('active'));
+  const views = {feed:'feedPage', explore:'explorePage', messages:'messagesPage', profile:'profilePage'};
+  const el = document.getElementById(views[name]);
+  if (el) el.style.display = 'block';
+  document.querySelectorAll(`[data-page="${name}"]`).forEach(n => n.classList.add('active'));
+
+  if (name === 'feed') loadFeed();
+  if (name === 'explore') loadExplore();
+  if (name === 'messages') loadConversations();
+  if (name === 'profile') loadProfile(params.username || currentUser?.username);
+}
+
+// ─── FEED ────────────────────────────────────
+async function loadFeed() {
+  const res = await fetch('/api/feed');
+  const data = await res.json();
+  const el = document.getElementById('feedList');
+  if (!data.posts?.length) { el.innerHTML = '<div class="empty"><div class="ei">🌌</div><p>Belum ada post. Follow orang lain atau buat post pertamamu!</p></div>'; return; }
+  el.innerHTML = data.posts.map(p => renderPost(p)).join('');
+}
+
+function updateCharCount() {
+  const v = document.getElementById('postInput').value.length;
+  const el = document.getElementById('charCount');
+  el.textContent = v + ' / 500';
+  el.className = 'char-count' + (v>450?' warn':'') + (v>=500?' over':'');
+}
+
+async function submitPost() {
+  const content = document.getElementById('postInput').value.trim();
+  if (!content) return;
+  const res = await fetch('/api/posts', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({content})
+  });
+  const data = await res.json();
+  if (data.success) {
+    document.getElementById('postInput').value = '';
+    updateCharCount();
+    const list = document.getElementById('feedList');
+    const empty = list.querySelector('.empty');
+    if (empty) list.innerHTML = '';
+    list.insertAdjacentHTML('afterbegin', renderPost(data.post));
+    showToast('Post terkirim! 🚀');
+  }
+}
+
+function renderPost(p) {
+  const isOwn = p.user_id === currentUser?.id;
+  const initials = (p.display_name||p.username||'?').charAt(0).toUpperCase();
+  const avatarHtml = p.avatar
+    ? `<img src="${p.avatar}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" style="width:100%;height:100%;object-fit:cover;border-radius:50%;"><span style="display:none;width:100%;height:100%;align-items:center;justify-content:center;font-size:14px;font-weight:700;">${initials}</span>`
+    : `<span style="font-size:14px;font-weight:700;">${initials}</span>`;
+  const liked = parseInt(p.liked) === 1;
+  return `
+  <div class="post-card" id="post-${p.id}">
+    <div class="post-header">
+      <div class="avatar" onclick="gotoPage('profile',{username:'${p.username}'})" style="cursor:pointer;">${avatarHtml}</div>
+      <div class="post-author">
+        <div class="name" onclick="gotoPage('profile',{username:'${p.username}'})">${p.display_name||p.username}</div>
+        <div class="handle">@${p.username} · ${timeAgo(p.created_at)}</div>
+      </div>
+      ${isOwn ? `<button class="action-btn delete-btn" onclick="deletePost('${p.id}')">🗑️</button>` : ''}
+    </div>
+    <div class="post-content">${escHtml(p.content)}</div>
+    <div class="post-actions">
+      <button class="action-btn ${liked?'liked':''}" onclick="toggleLike('${p.id}',this)">
+        ${liked?'❤️':'🤍'} <span class="like-count">${p.likes||0}</span>
+      </button>
+      <button class="action-btn" onclick="toggleComments('${p.id}',this)">💬 Komentar</button>
+      ${!isOwn ? `<button class="action-btn" onclick="openDmWithUser('${p.user_id}')">✉️ DM</button>` : ''}
+    </div>
+    <div class="comments-section" id="comments-${p.id}" style="display:none;"></div>
+  </div>`;
+}
+
+async function toggleLike(postId, btn) {
+  const res = await fetch(`/api/posts/${postId}/like`, {method:'POST'});
+  const data = await res.json();
+  if (data.success) {
+    btn.className = 'action-btn ' + (data.liked ? 'liked' : '');
+    btn.innerHTML = (data.liked ? '❤️' : '🤍') + ' <span class="like-count">' + (parseInt(btn.querySelector('.like-count').textContent) + (data.liked?1:-1)) + '</span>';
+  }
+}
+
+async function toggleComments(postId, btn) {
+  const el = document.getElementById('comments-' + postId);
+  if (el.style.display === 'none') {
+    el.style.display = 'block';
+    btn.style.color = 'var(--accent)';
+    const res = await fetch(`/api/posts/${postId}/comments`);
+    const data = await res.json();
+    let html = data.comments.map(c => `
+      <div class="comment">
+        <div class="avatar" style="width:28px;height:28px;font-size:11px;">${(c.display_name||c.username||'?').charAt(0).toUpperCase()}</div>
+        <div class="comment-body">
+          <div class="comment-author">${c.display_name||c.username}</div>
+          <div class="comment-text">${escHtml(c.content)}</div>
+        </div>
+      </div>`).join('');
+    html += `<div class="comment-form">
+      <input class="comment-input" id="ci-${postId}" placeholder="Tulis komentar..." onkeydown="if(event.key==='Enter')submitComment('${postId}')">
+      <button class="btn-sm-accent" onclick="submitComment('${postId}')">↑</button>
+    </div>`;
+    el.innerHTML = html;
+  } else {
+    el.style.display = 'none';
+    btn.style.color = '';
+  }
+}
+
+async function submitComment(postId) {
+  const input = document.getElementById('ci-' + postId);
+  const content = input.value.trim();
+  if (!content) return;
+  const res = await fetch(`/api/posts/${postId}/comments`, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({content})
+  });
+  const data = await res.json();
+  if (data.success) {
+    input.value = '';
+    const c = data.comment;
+    const form = input.parentElement;
+    const div = document.createElement('div');
+    div.className = 'comment';
+    div.innerHTML = `<div class="avatar" style="width:28px;height:28px;font-size:11px;">${(c.display_name||c.username||'?').charAt(0).toUpperCase()}</div>
+      <div class="comment-body"><div class="comment-author">${c.display_name||c.username}</div><div class="comment-text">${escHtml(c.content)}</div></div>`;
+    form.parentElement.insertBefore(div, form);
+  }
+}
+
+async function deletePost(postId) {
+  if (!confirm('Hapus post ini?')) return;
+  const res = await fetch(`/api/posts/${postId}`, {method:'DELETE'});
+  const data = await res.json();
+  if (data.success) {
+    document.getElementById('post-' + postId)?.remove();
+    showToast('Post dihapus.');
+  }
+}
+
+// ─── EXPLORE ─────────────────────────────────
+async function loadExplore() {
+  const res = await fetch('/api/explore');
+  const data = await res.json();
+  const el = document.getElementById('exploreList');
+  if (!data.posts?.length) { el.innerHTML = '<div class="empty"><div class="ei">🔭</div><p>Belum ada post di explore.</p></div>'; return; }
+  el.innerHTML = data.posts.map(p => renderPost(p)).join('');
+}
+
+let searchTimer;
+function handleSearch() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(async () => {
+    const q = document.getElementById('searchInput').value.trim();
+    if (!q) { document.getElementById('searchResults').style.display='none'; return; }
+    const res = await fetch(`/api/search/users?q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    const el = document.getElementById('searchResults');
+    el.style.display = 'block';
+    if (!data.users?.length) { el.innerHTML = '<div class="empty" style="padding:20px;">Tidak ada user ditemukan.</div>'; return; }
+    el.innerHTML = `<div class="panel-card"><div class="panel-title">User</div>` +
+      data.users.map(u => `
+        <div class="suggested-user" onclick="gotoPage('profile',{username:'${u.username}'})">
+          <div class="avatar" style="width:36px;height:36px;">${(u.display_name||u.username||'?').charAt(0).toUpperCase()}</div>
+          <div class="info"><div class="name">${u.display_name||u.username}</div><div class="handle">@${u.username}</div></div>
+        </div>`).join('') + '</div>';
+  }, 300);
+}
+
+// ─── MESSAGES ─────────────────────────────────
+async function loadConversations() {
+  const res = await fetch('/api/conversations');
+  const data = await res.json();
+  const el = document.getElementById('dmList');
+  if (!data.conversations?.length) { el.innerHTML = '<div class="empty" style="padding:20px;">Belum ada pesan.</div>'; return; }
+  el.innerHTML = data.conversations.map(c => `
+    <div class="dm-item ${activeChatUserId===c.other_id?'active':''}" onclick="openChat('${c.other_id}','${escAttr(c.display_name||c.username)}','${escAttr(c.username)}','${escAttr(c.avatar||'')}')">
+      <div class="avatar">${(c.display_name||c.username||'?').charAt(0).toUpperCase()}</div>
+      <div class="dm-item-info">
+        <div class="dm-item-name">${c.display_name||c.username}</div>
+        <div class="dm-item-last">${escHtml(c.last_message||'').slice(0,40)}</div>
+      </div>
+      ${c.unread>0 ? `<span class="dm-unread">${c.unread}</span>` : ''}
+    </div>`).join('');
+}
+
+async function openChat(userId, displayName, username, avatar) {
+  activeChatUserId = userId;
+  activeChatUser = {id:userId, display_name:displayName, username, avatar};
+  const area = document.getElementById('chatArea');
+  const res = await fetch(`/api/messages/${userId}`);
+  const data = await res.json();
+  const initials = (displayName||username||'?').charAt(0).toUpperCase();
+  const avatarHtml = avatar ? `<img src="${avatar}" onerror="this.style.display='none'" style="width:36px;height:36px;border-radius:50%;object-fit:cover;">` : '';
+  area.innerHTML = `
+    <div class="chat-header">
+      <div class="avatar">${avatarHtml || initials}</div>
+      <div>
+        <div class="chat-name">${escHtml(displayName||username)}</div>
+        <div class="chat-handle">@${username}</div>
+      </div>
+    </div>
+    <div class="messages-area" id="msgArea"></div>
+    <div class="typing-indicator" id="typingIndicator"></div>
+    <div class="chat-input-area">
+      <textarea class="chat-input" id="chatInput" placeholder="Tulis pesan..." rows="1" onkeydown="handleChatKey(event)" oninput="sendTyping()"></textarea>
+      <button class="send-btn" onclick="sendMessage()">➤</button>
+    </div>`;
+
+  const msgArea = document.getElementById('msgArea');
+  (data.messages||[]).forEach(m => {
+    const div = document.createElement('div');
+    div.className = 'msg ' + (m.sender_id===currentUser?.id?'mine':'');
+    div.innerHTML = `<div class="msg-bubble">${escHtml(m.content)}</div><span class="msg-time">${timeAgo(m.created_at)}</span>`;
+    msgArea.appendChild(div);
+  });
+  msgArea.scrollTop = msgArea.scrollHeight;
+  loadConversations();
+}
+
+function appendMessage(msg, isMine) {
+  const area = document.getElementById('msgArea');
+  if (!area) return;
+  const div = document.createElement('div');
+  div.className = 'msg ' + (isMine?'mine':'');
+  div.innerHTML = `<div class="msg-bubble">${escHtml(msg.content)}</div><span class="msg-time">baru saja</span>`;
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+}
+
+function handleChatKey(e) {
+  if (e.key==='Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+}
+
+function sendMessage() {
+  const input = document.getElementById('chatInput');
+  const content = input?.value?.trim();
+  if (!content || !activeChatUserId || !socket) return;
+  socket.emit('send_message', {receiverId: activeChatUserId, content});
+  input.value = '';
+}
+
+let typingTimeout;
+function sendTyping() {
+  if (!socket || !activeChatUserId) return;
+  socket.emit('typing', {receiverId: activeChatUserId, typing: true});
+  clearTimeout(typingTimeout);
+  typingTimeout = setTimeout(() => socket.emit('typing', {receiverId: activeChatUserId, typing: false}), 1500);
+}
+
+function openNewDmModal() {
+  document.getElementById('newDmModal').classList.add('open');
+  document.getElementById('dmSearchInput').value = '';
+  document.getElementById('dmSearchResults').innerHTML = '';
+}
+
+async function searchUsersForDm() {
+  const q = document.getElementById('dmSearchInput').value.trim();
+  if (!q) return;
+  const res = await fetch(`/api/search/users?q=${encodeURIComponent(q)}`);
+  const data = await res.json();
+  const el = document.getElementById('dmSearchResults');
+  el.innerHTML = (data.users||[]).map(u => `
+    <div class="suggested-user" onclick="startDm('${u.id}','${escAttr(u.display_name||u.username)}','${escAttr(u.username)}','')">
+      <div class="avatar">${(u.display_name||u.username||'?').charAt(0).toUpperCase()}</div>
+      <div class="info"><div class="name">${u.display_name||u.username}</div><div class="handle">@${u.username}</div></div>
+    </div>`).join('') || '<p style="font-size:13px;color:var(--txt3);">Tidak ditemukan.</p>';
+}
+
+function startDm(userId, displayName, username, avatar) {
+  closeModal('newDmModal');
+  gotoPage('messages');
+  setTimeout(() => openChat(userId, displayName, username, avatar), 100);
+}
+
+function openDmWithUser(userId) {
+  const user = {id:userId};
+  gotoPage('messages');
+  setTimeout(async () => {
+    const res = await fetch(`/api/messages/${userId}`);
+    const data = await res.json();
+    if (data.otherUser) openChat(userId, data.otherUser.display_name||data.otherUser.username, data.otherUser.username, data.otherUser.avatar||'');
+  }, 100);
+}
+
+// ─── PROFILE ─────────────────────────────────
+async function loadProfile(username) {
+  const el = document.getElementById('profileContent');
+  el.innerHTML = '<div class="loader">Loading...</div>';
+  const res = await fetch(`/api/users/${username}`);
+  const data = await res.json();
+  if (!data.success) { el.innerHTML = '<div class="empty">User tidak ditemukan.</div>'; return; }
+  const {user, posts, followers, following, isFollowing} = data;
+  const isOwn = user.id === currentUser?.id;
+  const initials = (user.display_name||user.username||'?').charAt(0).toUpperCase();
+  el.innerHTML = `
+    <div class="profile-cover"></div>
+    <div class="profile-header">
+      <div class="profile-avatar-wrap">
+        <div class="avatar xl">${user.avatar?`<img src="${user.avatar}" onerror="this.style.display='none'">`:''}<span>${initials}</span></div>
+      </div>
+      <div class="profile-name">${escHtml(user.display_name||user.username)}</div>
+      <div class="profile-handle">@${user.username}</div>
+      ${user.bio ? `<div class="profile-bio">${escHtml(user.bio)}</div>` : ''}
+      <div class="profile-stats">
+        <div class="pstat"><div class="pstat-num">${posts.length}</div><div class="pstat-label">Posts</div></div>
+        <div class="pstat"><div class="pstat-num" id="followerCount">${followers}</div><div class="pstat-label">Followers</div></div>
+        <div class="pstat"><div class="pstat-num">${following}</div><div class="pstat-label">Following</div></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        ${isOwn
+          ? `<button class="btn-edit-profile" onclick="openEditProfile()">✏️ Edit Profile</button>`
+          : `<button class="btn-follow ${isFollowing?'following':'not-following'}" id="followBtn" onclick="toggleFollow('${user.id}')">${isFollowing?'Following':'Follow'}</button>
+             <button class="btn-edit-profile" onclick="openDmWithUser('${user.id}')">✉️ DM</button>`
+        }
+      </div>
+    </div>
+    <div id="profilePosts">${posts.length ? posts.map(p => renderPost(p)).join('') : '<div class="empty"><div class="ei">📭</div><p>Belum ada post.</p></div>'}</div>`;
+}
+
+async function toggleFollow(userId) {
+  const res = await fetch(`/api/users/${userId}/follow`, {method:'POST'});
+  const data = await res.json();
+  if (data.success) {
+    const btn = document.getElementById('followBtn');
+    btn.className = 'btn-follow ' + (data.following?'following':'not-following');
+    btn.textContent = data.following ? 'Following' : 'Follow';
+    const fc = document.getElementById('followerCount');
+    if (fc) fc.textContent = parseInt(fc.textContent) + (data.following?1:-1);
+    showToast(data.following ? 'Berhasil follow! 🚀' : 'Unfollow berhasil.');
+  }
+}
+
+function openEditProfile() {
+  document.getElementById('editName').value = currentUser?.display_name || '';
+  document.getElementById('editBio').value = currentUser?.bio || '';
+  document.getElementById('editAvatar').value = currentUser?.avatar || '';
+  document.getElementById('editProfileModal').classList.add('open');
+}
+
+async function saveProfile() {
+  const display_name = document.getElementById('editName').value.trim();
+  const bio = document.getElementById('editBio').value.trim();
+  const avatar = document.getElementById('editAvatar').value.trim();
+  const res = await fetch('/api/users/me/update', {
+    method:'PUT', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({display_name, bio, avatar})
+  });
+  const data = await res.json();
+  if (data.success) {
+    currentUser = {...currentUser, ...data.user};
+    closeModal('editProfileModal');
+    updateSidebar();
+    loadProfile(currentUser.username);
+    showToast('Profile diperbarui! ✨');
+  }
+}
+
+// ─── SUGGESTED USERS ─────────────────────────
+async function loadSuggested() {
+  const res = await fetch('/api/search/users?q=');
+  const data = await res.json();
+  const el = document.getElementById('suggestedUsers');
+  const others = (data.users||[]).filter(u => u.id !== currentUser?.id).slice(0,4);
+  if (!others.length) { el.innerHTML = '<p style="font-size:13px;color:var(--txt3);">Belum ada user lain.</p>'; return; }
+  el.innerHTML = others.map(u => `
+    <div class="suggested-user">
+      <div class="avatar" style="width:32px;height:32px;font-size:12px;" onclick="gotoPage('profile',{username:'${u.username}'})" style="cursor:pointer;">${(u.display_name||u.username||'?').charAt(0).toUpperCase()}</div>
+      <div class="info" onclick="gotoPage('profile',{username:'${u.username}'})" style="cursor:pointer;">
+        <div class="name">${u.display_name||u.username}</div>
+        <div class="handle">@${u.username}</div>
+      </div>
+      <button class="btn-follow-sm" onclick="quickFollow('${u.id}',this)">Follow</button>
+    </div>`).join('');
+}
+
+async function quickFollow(userId, btn) {
+  const res = await fetch(`/api/users/${userId}/follow`, {method:'POST'});
+  const data = await res.json();
+  if (data.success) {
+    btn.textContent = data.following ? '✓' : 'Follow';
+    btn.style.background = data.following ? 'var(--green)' : '';
+    showToast(data.following ? 'Followed! 🚀' : 'Unfollowed.');
+  }
+}
+
+// ─── THEME ────────────────────────────────────
+function toggleTheme() {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  document.getElementById('themeBtn').textContent = isDark ? '🌙' : '☀️';
+}
+
+// ─── UTILS ────────────────────────────────────
+function setAvatar(el, user) {
+  if (!el || !user) return;
+  const initials = (user.display_name||user.username||'?').charAt(0).toUpperCase();
+  if (user.avatar) {
+    el.innerHTML = `<img src="${user.avatar}" onerror="this.outerHTML='<span>${initials}</span>'" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
+  } else {
+    el.innerHTML = `<span>${initials}</span>`;
+  }
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+function updateMsgBadge() {
+  const b = document.getElementById('msgBadge');
+  b.textContent = unreadCount;
+  b.classList.toggle('show', unreadCount > 0);
+}
+
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+function escHtml(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function escAttr(s) { return String(s||'').replace(/'/g,"\\'"); }
+
+function timeAgo(dateStr) {
+  if (!dateStr) return '';
+  const diff = (Date.now() - new Date(dateStr).getTime()) / 1000;
+  if (diff < 60) return 'baru saja';
+  if (diff < 3600) return Math.floor(diff/60) + 'm';
+  if (diff < 86400) return Math.floor(diff/3600) + 'j';
+  return Math.floor(diff/86400) + 'h';
+}
+
+// Close modal on overlay click
+document.querySelectorAll('.modal-overlay').forEach(m => {
+  m.addEventListener('click', e => { if(e.target===m) m.classList.remove('open'); });
+});
+</script>
+</body>
+</html>
